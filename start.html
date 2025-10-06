@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hope - Spline Objects Rain 🌧️</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Red Hat Display', system-ui, -apple-system, sans-serif;
+            background: #FFFFFF;
+            min-height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Container pour les objets Spline qui tombent */
+        .spline-rain {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Chaque objet Spline qui tombe */
+        .falling-spline {
+            position: absolute;
+            width: 200px;
+            height: 200px;
+            pointer-events: none;
+            animation: fall linear forwards;
+        }
+
+        .falling-spline canvas {
+            width: 100% !important;
+            height: 100% !important;
+            background: transparent !important;
+        }
+        
+        .falling-spline {
+            background: transparent !important;
+            isolation: isolate;
+        }
+        
+        /* S'assurer que tous les canvas Spline sont transparents */
+        canvas {
+            background: transparent !important;
+        }
+
+        /* Animation de chute simple (juste la position Y) */
+        @keyframes fall {
+            0% {
+                transform: translateY(-250px);
+                opacity: 0;
+            }
+            10% {
+                opacity: 1;
+            }
+            90% {
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(calc(100vh + 250px));
+                opacity: 0;
+            }
+        }
+
+        /* Bouton de contrôle */
+        .controls {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        button {
+            padding: 18px 35px;
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: white;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+            transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+
+        button:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 15px 40px rgba(102, 126, 234, 0.5);
+        }
+
+        button:active {
+            transform: translateY(-1px) scale(0.98);
+        }
+
+        button.stop {
+            background: linear-gradient(135deg, #FF6B6B, #FF8E53);
+            box-shadow: 0 10px 30px rgba(255, 107, 107, 0.3);
+        }
+
+        button:disabled {
+            opacity: 0.5 !important;
+            cursor: not-allowed;
+        }
+
+        /* Compteur */
+        .counter {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 20px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            z-index: 100;
+        }
+
+        /* Info */
+        .info {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 15px;
+            font-size: 0.9rem;
+            z-index: 100;
+            max-width: 280px;
+        }
+
+        .info h3 {
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+
+        /* Debug log */
+        .debug {
+            position: fixed;
+            bottom: 120px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.9);
+            color: #0f0;
+            padding: 10px 15px;
+            border-radius: 10px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            z-index: 100;
+            max-width: 400px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        /* Loader */
+        .loader {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #333;
+            font-size: 1.5rem;
+            z-index: 1000;
+            text-align: center;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Loader -->
+    <div class="loader" id="loader">
+        <div class="spinner"></div>
+        <p>Chargement de la scène Spline...</p>
+    </div>
+
+    <!-- Info -->
+    <div class="info">
+        <h3>🌧️ Spline Rain 3D</h3>
+        <p>Les objets 3D tournent vraiment dans l'espace !</p>
+    </div>
+
+    <!-- Compteur -->
+    <div class="counter" id="counter">
+        Objets: 0
+    </div>
+
+    <!-- Debug log -->
+    <div class="debug" id="debug">
+        Console de debug:<br>
+    </div>
+
+    <!-- Personnage central interactif -->
+    <div id="main-character" style="
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 400px;
+        height: 400px;
+        z-index: 50;
+        cursor: grab;
+    ">
+        <canvas id="main-canvas" style="width: 100%; height: 100%; background: transparent;"></canvas>
+    </div>
+
+    <!-- Container de pluie -->
+    <div class="spline-rain" id="rain"></div>
+
+    <!-- Contrôles -->
+    <div class="controls">
+        <button id="startBtn">🌧️ Démarrer la pluie</button>
+        <button id="stopBtn" class="stop">⏹️ Arrêter</button>
+        <button id="oneBtn">➕ Un seul objet</button>
+    </div>
+
+    <!-- Script Spline Runtime avec rotation 3D -->
+    <script type="module">
+        import { Application } from 'https://unpkg.com/@splinetool/runtime@1.0.14/build/runtime.js';
+
+        let rainInterval = null;
+        let objectCount = 0;
+        const rainContainer = document.getElementById('rain');
+        const counter = document.getElementById('counter');
+        const loader = document.getElementById('loader');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const oneBtn = document.getElementById('oneBtn');
+        const debugLog = document.getElementById('debug');
+
+        // URL de la scène Spline
+        const SPLINE_URL = 'https://prod.spline.design/pfPwMdEn7W00s3VV/scene.splinecode';
+
+        // Fonction de debug
+        function log(message) {
+            console.log(message);
+            debugLog.innerHTML += message + '<br>';
+            debugLog.scrollTop = debugLog.scrollHeight;
+        }
+
+        // Charger le personnage principal interactif
+        let mainApp = null;
+        let mascot = null;
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+
+        async function loadMainCharacter() {
+            try {
+                const canvas = document.getElementById('main-canvas');
+                const container = document.getElementById('main-character');
+                
+                mainApp = new Application(canvas);
+                await mainApp.load(SPLINE_URL);
+
+                // ✅ Supprimer tout fond gris / noir
+                if (mainApp._renderer) {
+                    mainApp._renderer.setClearColor(0x000000, 0); // 0 = alpha transparent
+                }
+                if (mainApp._scene) {
+                    mainApp._scene.background = null;
+                }
+                canvas.style.background = 'transparent';
+                
+                // 🧩 Récupérer le groupe principal "Mascotte_Hope"
+                mascot = mainApp.findObjectByName('Mascotte_Hope');
+                if (!mascot) {
+                    log('⚠️ Mascotte_Hope non trouvée, recherche alternative...');
+                    // Recherche alternative
+                    const allObjects = mainApp.getAllObjects();
+                    mascot = allObjects.find(obj => obj.name && obj.name.toLowerCase().includes('mascotte'));
+                    if (mascot) {
+                        log('✅ Mascotte trouvée: ' + mascot.name);
+                    } else {
+                        log('❌ Aucune mascotte trouvée, liste des objets:');
+                        allObjects.forEach(obj => log('  - ' + (obj.name || 'Sans nom')));
+                    }
+                } else {
+                    log('✅ Mascotte_Hope chargée');
+                }
+
+                // 🎮 Rotation avec la souris
+                container.addEventListener('mousedown', (e) => {
+                    isDragging = true;
+                    container.style.cursor = 'grabbing';
+                    previousMousePosition = { x: e.clientX, y: e.clientY };
+                });
+                
+                document.addEventListener('mousemove', (e) => {
+                    if (!isDragging || !mascot) return;
+                    
+                    const deltaX = e.clientX - previousMousePosition.x;
+                    const deltaY = e.clientY - previousMousePosition.y;
+                    
+                    mascot.rotation.y += deltaX * 0.01;
+                    mascot.rotation.x += deltaY * 0.01;
+                    
+                    previousMousePosition = { x: e.clientX, y: e.clientY };
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    isDragging = false;
+                    container.style.cursor = 'grab';
+                });
+
+            } catch (error) {
+                log('❌ Erreur chargement personnage: ' + error.message);
+                console.error('Erreur chargement personnage:', error);
+            }
+        }
+
+        // Cacher le loader et charger le personnage
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                loader.style.display = 'none';
+                log('✅ Page chargée');
+                loadMainCharacter();
+            }, 500);
+        });
+
+        // Fonction pour créer un objet Spline qui tombe avec rotation 3D
+        async function createFallingSpline() {
+            log('🚀 Création objet...');
+            
+            const container = document.createElement('div');
+            container.classList.add('falling-spline');
+            
+            // Position aléatoire
+            const randomX = Math.random() * (window.innerWidth - 200);
+            container.style.left = randomX + 'px';
+            container.style.top = '-250px';
+            
+            // Durée et taille aléatoires
+            const duration = 4 + Math.random() * 4;
+            const size = 120 + Math.random() * 150;
+            container.style.animationDuration = duration + 's';
+            container.style.width = size + 'px';
+            container.style.height = size + 'px';
+            
+            rainContainer.appendChild(container);
+            
+            try {
+                // Créer canvas et app Spline
+                const canvas = document.createElement('canvas');
+                container.appendChild(canvas);
+                
+                const app = new Application(canvas);
+                await app.load(SPLINE_URL);
+                
+                // ✅ Supprimer tout fond gris / noir
+                if (app._renderer) {
+                    app._renderer.setClearColor(0x000000, 0); // 0 = alpha transparent
+                }
+                if (app._scene) {
+                    app._scene.background = null;
+                }
+                canvas.style.background = 'transparent';
+                
+                log('✅ Objet chargé (transparent)');
+                objectCount++;
+                counter.textContent = `Objets: ${objectCount}`;
+                
+                // 🎯 Cibler uniquement la mascotte
+                let mascotteObj = app.findObjectByName('Mascotte_Hope');
+                if (!mascotteObj) {
+                    // Recherche alternative
+                    const allObjs = app.getAllObjects();
+                    mascotteObj = allObjs.find(obj => obj.name && obj.name.toLowerCase().includes('mascotte'));
+                }
+                
+                // Animation de rotation 3D
+                if (mascotteObj) {
+                    // Vitesses de rotation 3D aléatoires
+                    const rotSpeedX = (Math.random() - 0.5) * 0.1;
+                    const rotSpeedY = (Math.random() - 0.5) * 0.1;
+                    const rotSpeedZ = (Math.random() - 0.5) * 0.1;
+                    
+                    function animate() {
+                        if (mascotteObj.rotation) {
+                            mascotteObj.rotation.x += rotSpeedX;
+                            mascotteObj.rotation.y += rotSpeedY;
+                            mascotteObj.rotation.z += rotSpeedZ;
+                        }
+                        
+                        if (container.parentNode) {
+                            requestAnimationFrame(animate);
+                        }
+                    }
+                    
+                    animate();
+                }
+                
+                // Supprimer après la chute
+                setTimeout(() => {
+                    container.remove();
+                    objectCount--;
+                    counter.textContent = `Objets: ${objectCount}`;
+                    log('🗑️ Objet supprimé');
+                }, duration * 1000);
+                
+            } catch (error) {
+                log('❌ Erreur: ' + error.message);
+                container.remove();
+            }
+        }
+
+        // Bouton démarrer
+        startBtn.addEventListener('click', () => {
+            if (rainInterval) return;
+            
+            log('🌧️ Pluie démarrée');
+            rainInterval = setInterval(createFallingSpline, 1500); // Un nouvel objet toutes les 1.5 secondes
+            startBtn.disabled = true;
+        });
+
+        // Bouton arrêter
+        stopBtn.addEventListener('click', () => {
+            if (rainInterval) {
+                clearInterval(rainInterval);
+                rainInterval = null;
+                startBtn.disabled = false;
+                log('⏹️ Pluie arrêtée');
+            }
+        });
+
+        // Bouton un seul objet
+        oneBtn.addEventListener('click', () => {
+            log('➕ Objet manuel');
+            createFallingSpline();
+        });
+
+        // Vibration
+        document.addEventListener('click', () => {
+            if ('vibrate' in navigator) navigator.vibrate(20);
+        });
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;700;800&display=swap" rel="stylesheet">
+</body>
+</html>
